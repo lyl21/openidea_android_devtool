@@ -1,0 +1,284 @@
+id = "owliao.android-otoolkit"
+name = "Android OToolkit"
+version = "0.5.1"
+description = "All-in-one Android workflow for OpenIDEA: Device Center, ADB Wi-Fi, ADB Idea actions, Device File Explorer (with run-as sandbox), lightweight Gradle Run, WebView Logcat with stacktrace jump, AVD Emulator launcher, VectorDrawable preview & SVG converter, Gradle Version Catalog navigation & 1-click upgrades, Android R.*/@res navigation & inline color picker, binary APK Analyzer, APK install, and Scrcpy."
+authors = ["owliao <owliao@outlook.com>"]
+license = "MIT"
+categories = ["tools"]
+icon = "icon.svg"
+icon-dark = "icon-dark.svg"
+engines.openidea = "^1.16"
+wasm = "dist/plugin.wasm"
+activation = [
+  "on-command:*",
+  "on-view:android.devices",
+  "on-view:android.logcat",
+  "on-view:android.files",
+  "on-event:run-exited",
+  "on-event:file-opened",
+  "on-event:file-saved",
+  "on-language:kotlin",
+  "on-language:java",
+  "on-language:xml",
+  "on-language:groovy",
+  "on-language:toml",
+]
+
+[capabilities]
+required = [
+  "project.read",
+  "storage",
+  "process:adb",
+]
+optional = [
+  "events",
+  "process:scrcpy",
+  "process:gradle",
+  "process:emulator",
+  "project.write",
+  "editor.read",
+  "editor.write",
+  "net:dl.google.com",
+  "net:repo1.maven.org",
+  "net:plugins.gradle.org",
+]
+
+[contributes.settings]
+schema = "settings.schema.json"
+
+# ---------- Gradle Run (M0 S-02/S-03 verified dual registration) ----------
+[[contributes.runDetectors]]
+id = "android-gradle"
+name = "Android Gradle"
+files = [
+  "settings.gradle",
+  "settings.gradle.kts",
+  "build.gradle",
+  "build.gradle.kts",
+]
+command = "gradle"
+args = []
+
+[[contributes.runConfigurations]]
+files = [
+  "settings.gradle",
+  "settings.gradle.kts",
+  "build.gradle",
+  "build.gradle.kts",
+]
+
+# ---------- Views ----------
+[[contributes.views]]
+id = "android.devices"
+title = "Android OToolkit"
+icon = "icons/android-toolkit.svg"
+location = "right"
+web = "web/devices/index.html"
+
+[[contributes.views]]
+id = "android.logcat"
+title = "Android Logcat"
+icon = "icons/android-logcat.svg"
+location = "bottom"
+web = "web/logcat/index.html"
+
+[[contributes.views]]
+id = "android.files"
+title = "Device Files"
+icon = "icons/device-files.svg"
+location = "right"
+web = "web/files/index.html"
+
+# ---------- Custom Editors (M4 Step 5.1) ----------
+[[contributes.customEditors]]
+id = "android.vector-split"
+title = "VectorDrawable Preview"
+patterns = ["ic_*.xml", "vd_*.xml", "vec_*.xml"]
+priority = "default"
+layout = "split"
+web = "web/vector/index.html"
+
+[[contributes.customEditors]]
+id = "android.vector-preview"
+title = "Android VectorDrawable Preview"
+patterns = ["*.xml"]
+priority = "option"
+layout = "tab"
+web = "web/vector/index.html"
+
+[[contributes.customEditors]]
+id = "android.apk-analyzer"
+title = "Android APK Analyzer"
+patterns = ["*.apk"]
+priority = "default"
+layout = "tab"
+web = "web/apk/index.html"
+binary = true
+
+# ---------- Editor Providers (M4 Step 5.2 Version Catalog + M5 Step 6.1 Android Resources & Colors) ----------
+[[contributes.providers]]
+kinds = ["definition", "hover", "inlay-hints", "completion", "code-actions", "code-lenses", "colors"]
+languages = ["kotlin", "java", "xml", "groovy", "toml"]
+
+# ---------- Status Bar ----------
+[[contributes.statusBar]]
+id = "android-device"
+text = "📱 Android: Click to detect"
+tooltip = "Android OToolkit — Active Device (click to detect / switch)"
+command = "devices.refresh"
+align = "right"
+priority = 100
+
+# ---------- Menus ----------
+[[contributes.menus]]
+menu = "mainToolbar"
+command = "devices.select"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "apk.install"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "vector.svg-to-xml"
+
+[[contributes.menus]]
+menu = "projectView.context"
+command = "vector.xml-to-svg"
+
+# ---------- Commands (all lowercase kebab-case per OpenIDEA check) ----------
+[[contributes.commands]]
+id = "adb.quick-menu"
+title = "Android: ADB Idea Quick Menu"
+category = "Android"
+
+[[contributes.commands]]
+id = "devices.refresh"
+title = "Android: Refresh Devices"
+category = "Android"
+
+[[contributes.commands]]
+id = "devices.select"
+title = "Android: Select Active Device"
+icon = "icons/device-switch.svg"
+category = "Android"
+
+[[contributes.commands]]
+id = "emulator.launch"
+title = "Android: Launch AVD Emulator"
+category = "Android"
+
+[[contributes.commands]]
+id = "wifi.connect-usb"
+title = "Android: Connect Device via Wi-Fi (USB to TCP/IP)"
+category = "Android"
+
+[[contributes.commands]]
+id = "wifi.pair"
+title = "Android: Pair Device via Wi-Fi (Android 11+)"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.build-and-run"
+title = "Android: Build, Install & Run (Gradle)"
+category = "Android"
+
+[[contributes.commands]]
+id = "apk.install"
+title = "Android: Install APK on Device"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.start"
+title = "Android: ADB Start App"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.restart"
+title = "Android: ADB Restart App"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.clear-and-restart"
+title = "Android: ADB Clear Data & Restart"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.clear-data"
+title = "Android: ADB Clear App Data"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.kill"
+title = "Android: ADB Force Stop App"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.uninstall"
+title = "Android: ADB Uninstall App"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.permissions"
+title = "Android: ADB Manage Runtime Permissions"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.deep-link"
+title = "Android: ADB Send Deep Link"
+category = "Android"
+
+[[contributes.commands]]
+id = "app.configure-target"
+title = "Android: Configure Target Package / Activity"
+category = "Android"
+
+[[contributes.commands]]
+id = "device.layout-bounds"
+title = "Android: Toggle Layout Bounds"
+category = "Android"
+
+[[contributes.commands]]
+id = "device.scrcpy"
+title = "Android: Launch Scrcpy"
+category = "Android"
+
+[[contributes.commands]]
+id = "device.logcat"
+title = "Android: Open Logcat"
+category = "Android"
+
+[[contributes.commands]]
+id = "device.shell"
+title = "Android: Open ADB Shell"
+category = "Android"
+
+[[contributes.commands]]
+id = "device.screenshot"
+title = "Android: Take Screenshot"
+category = "Android"
+
+[[contributes.commands]]
+id = "device.files"
+title = "Android: Open Device File Explorer"
+category = "Android"
+
+[[contributes.commands]]
+id = "vector.svg-to-xml"
+title = "Android: Convert SVG to VectorDrawable XML"
+category = "Android"
+
+[[contributes.commands]]
+id = "vector.xml-to-svg"
+title = "Android: Convert VectorDrawable XML to SVG"
+category = "Android"
+
+[[contributes.commands]]
+id = "catalog.check-updates"
+title = "Android: Refresh Version Catalog Updates"
+category = "Android"
+
+[[contributes.commands]]
+id = "catalog.apply-update"
+title = "Android: Update Version Catalog Dependency"
+category = "Android"

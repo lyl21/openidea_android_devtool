@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Android Logcat</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="logcat-root">
+    <!-- Single-line Android Studio / BetterLogcat Toolbar -->
+    <header class="toolbar" role="toolbar" aria-label="Android Logcat Controls">
+      <div class="toolbar-group">
+        <select id="deviceSelect" class="control select-device mono" aria-label="Android Device" title="Select connected Android device">
+          <option value="">No devices</option>
+        </select>
+        <button id="refreshCtxBtn" class="icon-btn" type="button" title="Refresh devices &amp; active app PID" aria-label="Refresh devices and PID">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+        </button>
+        <span id="logCountBadge" class="badge mono tabular" title="Visible / Buffered log entries">0</span>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="appOnlyBtn" class="pill-toggle active" type="button" title="Filter logs strictly by current project app PID (package:mine)">
+          <span id="appOnlyDot" class="dot dot-idle"></span>
+          <span id="appOnlyLabel" class="mono">package:mine</span>
+          <span id="appPidLabel" class="muted mono tabular"></span>
+        </button>
+        <button id="startAppBtn" class="btn-inline hidden" type="button" title="Start app and attach its PID to Logcat">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span>Start App</span>
+        </button>
+      </div>
+
+      <div id="searchBox" class="search-box">
+        <svg class="search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input
+          id="filterInput"
+          class="mono"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="tag:OkHttp  -tag:Choreographer  level:W  pid:1234  /regex/  keyword..."
+          aria-label="Filter Logcat"
+        />
+        <button id="clearQueryBtn" class="clear-inline hidden" type="button" title="Clear filter query" aria-label="Clear filter query">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <button id="caseToggleBtn" class="lvl-chip mono" type="button" title="Match Case (Cc)">Cc</button>
+      </div>
+
+      <div class="lvl-chips mono" role="group" aria-label="Minimum log level">
+        <button data-lvl="V" class="lvl-chip" type="button" title="Verbose and above">V+</button>
+        <button data-lvl="D" class="lvl-chip active" type="button" title="Debug and above">D+</button>
+        <button data-lvl="I" class="lvl-chip" type="button" title="Info and above">I+</button>
+        <button data-lvl="W" class="lvl-chip" type="button" title="Warn and above">W+</button>
+        <button data-lvl="E" class="lvl-chip" type="button" title="Error &amp; Fatal only">E</button>
+      </div>
+
+      <div class="toolbar-group toolbar-actions">
+        <button id="pauseBtn" class="icon-btn" type="button" title="Pause / Resume auto-scroll" aria-label="Pause auto-scroll">
+          <svg id="pauseIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        </button>
+        <button id="clearViewBtn" class="icon-btn" type="button" title="Clear log view buffer" aria-label="Clear log view">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        </button>
+        <button id="clearDeviceBtn" class="icon-btn" type="button" title="Clear device logcat buffer (adb logcat -c)" aria-label="Clear device logcat buffer">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
+        </button>
+        <button id="exportBtn" class="icon-btn" type="button" title="Export visible logs to .log file" aria-label="Export logs">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Fixed-Height Virtual Scroll Viewport -->
+    <main id="viewport" class="log-viewport mono" role="log" aria-live="off" tabindex="0">
+      <div id="spacer" class="log-spacer">
+        <div id="rowsLayer" class="log-rows"></div>
+      </div>
+      <div id="emptyState" class="empty-state">
+        <div id="emptyTitle" class="empty-title">Connecting to Android OToolkit…</div>
+        <div id="emptyHint" class="empty-hint">Waiting for an online Android device or emulator.</div>
+      </div>
+    </main>
+
+    <!-- Compact Status Bar -->
+    <footer class="status-bar">
+      <div class="status-left">
+        <span id="streamDot" class="dot dot-idle"></span>
+        <span id="streamStatus">Idle</span>
+        <span id="filterError" class="status-error hidden"></span>
+      </div>
+      <div class="status-right mono tabular">
+        <span id="bufferStats">0 / 0 (cap 10000)</span>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
