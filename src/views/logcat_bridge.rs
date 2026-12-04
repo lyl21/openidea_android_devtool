@@ -50,6 +50,10 @@ pub enum HostToWebMsg {
         max_lines: usize,
         default_level: String,
         devices: Vec<LogcatDeviceOption>,
+        /// 可选：打开面板时前端 `package:mine` 的初始开关状态（`Some(true)`=仅本应用，`Some(false)`=全部日志）。
+        /// `None` 表示不改变前端当前默认状态，保持向后兼容。
+        #[serde(skip_serializing_if = "Option::is_none")]
+        app_only: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         status_message: Option<String>,
     },
@@ -474,6 +478,7 @@ mod tests {
             max_lines: 10_000,
             default_level: "D".into(),
             devices: vec![LogcatDeviceOption::from_device(&sample_device())],
+            app_only: None,
             status_message: None,
         };
         let encoded = serde_json::to_string(&ctx).expect("encode context");
@@ -481,6 +486,30 @@ mod tests {
         assert!(encoded.contains(r#""packageName":"com.example.demo.debug""#));
         assert!(encoded.contains(r#""maxLines":10000"#));
         assert!(encoded.contains(r#""defaultLevel":"D""#));
+        // `None` 时不应序列化 appOnly 字段（前端保持默认状态）。
+        assert!(!encoded.contains("appOnly"));
+    }
+
+    #[test]
+    fn context_app_only_field_serializes_when_set() {
+        let mk = |app_only: Option<bool>| HostToWebMsg::Context {
+            serial: Some("emulator-5554".into()),
+            model: Some("Pixel API 37".into()),
+            package_name: Some("com.example.demo.debug".into()),
+            pid: Some("4242".into()),
+            namespace: Some("com.example.demo".into()),
+            max_lines: 10_000,
+            default_level: "D".into(),
+            devices: vec![LogcatDeviceOption::from_device(&sample_device())],
+            app_only,
+            status_message: None,
+        };
+
+        let encoded = serde_json::to_string(&mk(Some(true))).expect("encode context");
+        assert!(encoded.contains(r#""appOnly":true"#));
+
+        let encoded_all = serde_json::to_string(&mk(Some(false))).expect("encode context");
+        assert!(encoded_all.contains(r#""appOnly":false"#));
     }
 
     #[test]

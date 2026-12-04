@@ -251,10 +251,16 @@ impl AndroidOToolkit {
                 let _ = self.cmd_launch_scrcpy(Some(serial), Some(ctx))?;
             }
             DeviceActionKind::LogcatApp => {
-                let _ = self.cmd_open_logcat_preset(Some(serial), LogcatPreset::AppOnly, Some(ctx))?;
+                // 依需求改为打开内置 Android Logcat 面板（App-only 过滤）。
+                // 原实现：新开终端会话跑 adb logcat --pid；保留备查。
+                // let _ = self.cmd_open_logcat_preset(Some(serial), LogcatPreset::AppOnly, Some(ctx))?;
+                let _ = self.cmd_open_logcat_panel(Some(serial), Some(true), Some(ctx))?;
             }
             DeviceActionKind::LogcatAll => {
-                let _ = self.cmd_open_logcat_preset(Some(serial), LogcatPreset::All, Some(ctx))?;
+                // 依需求改为打开内置 Android Logcat 面板（全部日志）。
+                // 原实现：新开终端会话跑 adb logcat；保留备查。
+                // let _ = self.cmd_open_logcat_preset(Some(serial), LogcatPreset::All, Some(ctx))?;
+                let _ = self.cmd_open_logcat_panel(Some(serial), Some(false), Some(ctx))?;
             }
             DeviceActionKind::Shell => {
                 let _ = self.cmd_open_shell(Some(serial), Some(ctx))?;
@@ -1616,14 +1622,40 @@ impl AndroidOToolkit {
             max_lines: settings.logcat_max_lines,
             default_level: settings.logcat_default_level,
             devices,
+            app_only: None,
             status_message,
         }
+    }
+
+    /// 带可选 `app_only` 的 Context 构建（供设备卡入口指定初始 `package:mine` 开关）。
+    fn build_logcat_context_with_app_only(
+        &mut self,
+        status_message: Option<String>,
+        app_only: Option<bool>,
+    ) -> HostToWebMsg {
+        let mut ctx = self.build_logcat_context(status_message);
+        if let HostToWebMsg::Context { app_only: slot, .. } = &mut ctx {
+            *slot = app_only;
+        }
+        ctx
     }
 
     /// Best-effort context push to the `android.logcat` WebView (silent no-op if the view is closed).
     fn push_logcat_context(&mut self, ctx: Option<&Invocation>, status_message: Option<String>) {
         self.ensure_loaded(ctx);
         let msg = self.build_logcat_context(status_message);
+        let _ = logcat_bridge::post_logcat_message(&msg);
+    }
+
+    /// 带可选 `app_only` 的上下文推送（供设备卡入口指定初始 `package:mine` 开关）。
+    fn push_logcat_context_with_app_only(
+        &mut self,
+        ctx: Option<&Invocation>,
+        status_message: Option<String>,
+        app_only: Option<bool>,
+    ) {
+        self.ensure_loaded(ctx);
+        let msg = self.build_logcat_context_with_app_only(status_message, app_only);
         let _ = logcat_bridge::post_logcat_message(&msg);
     }
 
@@ -1796,6 +1828,9 @@ impl AndroidOToolkit {
         Ok(())
     }
 
+    /// 打开终端会话跑 `adb logcat`（设备卡变更前的原始实现，现改为内置面板；
+    /// 保留供未来需要多开/复制命令场景使用）。
+    #[allow(dead_code)]
     fn cmd_open_logcat_preset(
         &mut self,
         explicit_serial: Option<&str>,
@@ -1827,6 +1862,33 @@ impl AndroidOToolkit {
         }
         let _ = host::reveal_view(VIEW_LOGCAT);
         self.push_logcat_context(ctx, None);
+        let msg = "Opened Android Logcat panel".to_owned();
+        self.last_status = msg.clone();
+        self.sync_devices_view();
+        Ok(msg)
+    }
+
+    /// 打开内置 Android Logcat 面板（`android.logcat` WebView）。
+    /// `explicit_serial` 非空时先切换为活动设备；`app_only` 控制初始 `package:mine`
+    /// 开关（`Some(true)`=仅本应用，`Some(false)`=全部日志，`None`=保持默认）。
+    fn cmd_open_logcat_panel(
+        &mut self,
+        explicit_serial: Option<&str>,
+        app_only: Option<bool>,
+        ctx: Option<&Invocation>,
+    ) -> Result<String, Error> {
+        self.ensure_loaded(ctx);
+        if !self.devices_loaded || self.cached_devices.is_empty() {
+            let _ = self.refresh_devices_inner(ctx);
+        }
+        if let Some(serial) = explicit_serial
+            && validate_serial(serial).is_ok()
+            && self.cached_devices.iter().any(|d| d.serial == serial)
+        {
+            self.set_active_device(serial);
+        }
+        let _ = host::reveal_view(VIEW_LOGCAT);
+        self.push_logcat_context_with_app_only(ctx, None, app_only);
         let msg = "Opened Android Logcat panel".to_owned();
         self.last_status = msg.clone();
         self.sync_devices_view();

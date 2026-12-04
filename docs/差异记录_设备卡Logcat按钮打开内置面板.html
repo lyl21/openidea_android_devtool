@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>差异记录：设备卡 Logcat/All Logs 按钮打开内置面板</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #14171c;
+      --bg-card: #1e222a;
+      --bg-field: #252a34;
+      --fg: #e6eaf2;
+      --fg-muted: #8b94a5;
+      --border: #2c323f;
+      --accent: #4ea1ff;
+      --ok: #3fb950;
+      --warn: #d29922;
+      --err: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      line-height: 1.7;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+    h1 { font-size: 26px; margin-bottom: 4px; }
+    h2 { font-size: 19px; margin-top: 36px; border-left: 3px solid var(--accent); padding-left: 10px; }
+    h3 { font-size: 15px; margin-top: 24px; }
+    .meta {
+      color: var(--fg-muted);
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 8px;
+    }
+    .meta b { color: var(--fg); font-weight: 600; }
+    code {
+      background: var(--bg-field);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 13px;
+      font-family: Consolas, "Courier New", monospace;
+    }
+    pre {
+      background: var(--bg-field);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      font-family: Consolas, "Courier New", monospace;
+      line-height: 1.6;
+    }
+    pre code { background: none; border: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 12px 0; }
+    th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+    th { background: var(--bg-field); }
+    .tag { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12px; }
+    .tag-change { background: rgba(78, 161, 255, .15); color: var(--accent); border: 1px solid rgba(78, 161, 255, .4); }
+    a { color: var(--accent); }
+    ul { padding-left: 22px; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>差异记录：设备卡 Logcat/All Logs 按钮打开内置面板</h1>
+  <div class="meta">
+    日期：2026-12-04 · 类型：<span class="tag tag-change">行为变更</span> ·
+    关联 Issue：<a href="https://github.com/lyl21/openidea_android_devtool/issues/3">#3</a>
+  </div>
+
+  <h2>一、现象</h2>
+  <p>在设备卡（Devices 面板）上点击 <b>Logcat</b> 或 <b>All Logs</b> 按钮时，插件新起一个<strong>终端会话</strong>展示 <code>adb logcat</code> 流；而用户期望打开的是内置的 <b>Android Logcat 面板</b>（带筛选框、<code>package:mine</code> 开关、Start App 按钮的 WebView 视图）。</p>
+
+  <h2>二、原因</h2>
+  <p>两条入口原本指向不同的实现：</p>
+  <table>
+    <tr><th>入口</th><th>原实现</th><th>行为</th></tr>
+    <tr>
+      <td>顶部工具栏 <code>openLogcat</code>、命令 <code>device.logcat</code>、状态栏菜单</td>
+      <td><code>cmd_open_logcat_default</code> → <code>reveal_view(VIEW_LOGCAT)</code></td>
+      <td>打开内置 Android Logcat 面板</td>
+    </tr>
+    <tr>
+      <td>设备卡 <b>Logcat</b> / <b>All Logs</b>（<code>logcat_app</code> / <code>logcat_all</code>）</td>
+      <td><code>cmd_open_logcat_preset</code> → <code>host::open_terminal_session</code></td>
+      <td>新开终端跑 <code>adb logcat</code>（上游 0.5.1 原始设计）</td>
+    </tr>
+  </table>
+  <p>经用户确认（方案 B），设备卡按钮期望与内置面板保持一致：<code>Logcat</code> 打开面板并默认仅本应用（<code>package:mine</code>），<code>All Logs</code> 打开面板并默认全部日志（<code>package:all</code>）。</p>
+
+  <h2>三、原子组件与组装</h2>
+  <p>按组合思想拆分并复用已有组件，未改动面板侧过滤/订阅逻辑：</p>
+  <ul>
+    <li><b>协议扩展</b>：<code>HostToWebMsg::Context</code> 新增可选字段 <code>app_only</code>（<code>#[serde(skip_serializing_if = "Option::is_none")]</code>，camelCase 序列化为 <code>appOnly</code>）。<code>None</code> 时不序列化，旧调用与旧前端不受影响。</li>
+    <li><b>上下文构建</b>：<code>build_logcat_context_with_app_only(status_message, app_only)</code> 包装原 <code>build_logcat_context</code> 并回填 <code>app_only</code>；<code>push_logcat_context_with_app_only</code> 对应包装推送。</li>
+    <li><b>面板入口</b>：新增 <code>cmd_open_logcat_panel(explicit_serial, app_only, ctx)</code>——校验并切换活动设备 → <code>reveal_view(VIEW_LOGCAT)</code> → 以指定 <code>app_only</code> 推送上下文。</li>
+    <li><b>按钮路由</b>：<code>execute_device_action</code> 中 <code>LogcatApp</code> → <code>cmd_open_logcat_panel(serial, Some(true))</code>；<code>LogcatAll</code> → <code>cmd_open_logcat_panel(serial, Some(false))</code>。</li>
+    <li><b>前端</b>：<code>applyHostContext</code> 读取 <code>msg.appOnly</code>（布尔时覆盖 <code>state.appOnly</code> 并标记 <code>filterDirty</code>），驱动现有的 pill 渲染与过滤逻辑。</li>
+  </ul>
+
+  <h2>四、验证</h2>
+  <table>
+    <tr><th>门禁</th><th>结果</th></tr>
+    <tr><td><code>cargo test</code></td><td>120 passed（新增 <code>appOnly</code> 序列化测试：<code>Some(true)</code>/<code>Some(false)</code> 均正确序列化）</td></tr>
+    <tr><td><code>cargo clippy --all-targets</code></td><td>零警告</td></tr>
+    <tr><td><code>openidea-plugin check</code></td><td>ok</td></tr>
+    <tr><td><code>openidea-plugin build</code></td><td>ok，<code>dist/plugin.wasm</code> 已重建</td></tr>
+  </table>
+
+  <h2>五、影响范围</h2>
+  <ul>
+    <li>仅设备卡 <code>Logcat</code> / <code>All Logs</code> 两个按钮的打开方式改变；顶部工具栏、命令面板、状态栏菜单入口不变（仍打开内置面板）。</li>
+    <li>终端式 logcat 路线（<code>cmd_open_logcat_preset</code>）保留为注释与 <code>#[allow(dead_code)]</code> 备用，未删除。</li>
+    <li><code>appOnly</code> 字段向后兼容：旧前端/旧版消息无该字段时保持默认开关；<code>None</code> 时序列化结果与旧版一致。</li>
+  </ul>
+</main>
+</body>
+</html>

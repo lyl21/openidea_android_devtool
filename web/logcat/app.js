@@ -718,6 +718,12 @@
       state.ring.resize(state.maxLines);
     }
 
+    // 设备卡入口可指定初始 appOnly 开关（Logcat=仅本应用 / All Logs=全部日志）。
+    if (typeof msg.appOnly === "boolean") {
+      state.appOnly = msg.appOnly;
+      state.filterDirty = true;
+    }
+
     if (!state.levelInitialized && msg.defaultLevel && LEVEL_ORDER[msg.defaultLevel] !== undefined) {
       state.minLevel = msg.defaultLevel;
       state.levelInitialized = true;
