@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>异常记录：buildType initWith 继承解析</title>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --bg: #14171c;
+      --bg-card: #1e222a;
+      --bg-field: #252a34;
+      --fg: #e6eaf2;
+      --fg-muted: #8b94a5;
+      --border: #2c323f;
+      --accent: #4ea1ff;
+      --ok: #3fb950;
+      --warn: #d29922;
+      --err: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      line-height: 1.7;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+    h1 { font-size: 26px; margin-bottom: 4px; }
+    h2 { font-size: 19px; margin-top: 36px; border-left: 3px solid var(--accent); padding-left: 10px; }
+    h3 { font-size: 15px; margin-top: 24px; }
+    .meta {
+      color: var(--fg-muted);
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 8px;
+    }
+    .meta b { color: var(--fg); font-weight: 600; }
+    code {
+      background: var(--bg-field);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-size: 13px;
+      font-family: Consolas, "Courier New", monospace;
+    }
+    pre {
+      background: var(--bg-field);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      font-family: Consolas, "Courier New", monospace;
+      line-height: 1.6;
+    }
+    pre code { background: none; border: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 12px 0; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { background: var(--bg-field); color: var(--fg-muted); font-weight: 600; }
+    .tag {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 1px 10px;
+      font-size: 12px;
+      margin-right: 6px;
+    }
+    .tag.ok { background: rgba(63,185,80,.15); color: var(--ok); border: 1px solid rgba(63,185,80,.4); }
+    .tag.err { background: rgba(248,81,73,.15); color: var(--err); border: 1px solid rgba(248,81,73,.4); }
+    .tag.warn { background: rgba(210,153,34,.15); color: var(--warn); border: 1px solid rgba(210,153,34,.4); }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin: 12px 0;
+    }
+    .kw { color: var(--accent); }
+    .dim { color: var(--fg-muted); }
+    @media (prefers-color-scheme: light) {
+      :root[data-theme="light"] {
+        --bg: #f6f7f9;
+        --bg-card: #ffffff;
+        --bg-field: #eef0f4;
+        --fg: #1c2333;
+        --fg-muted: #5b6472;
+        --border: #d9dde5;
+        --accent: #2f6fd6;
+        --ok: #1a7f37;
+        --warn: #9a6700;
+        --err: #cf222e;
+      }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>异常记录：buildType <code>initWith</code> 继承解析缺陷</h1>
+  <div class="meta">
+    记录编号：<b>BUG-002</b>　|　GitHub Issue：<b>#2</b>　|　修复提交：<b>11f8f3c</b>　|　状态：<span class="tag ok">已修复</span>
+  </div>
+
+  <h2>一、现象</h2>
+  <div class="card">
+    用户项目 <code>app/build.gradle.kts</code> 定义了自定义 buildType <code>sysDebug</code>，实际安装包名为
+    <code>com.xm.ygy.debug</code>（系统签名 debug 包）。但插件的 <b>Android OToolkit 面板</b> 将其识别为
+    <code>com.xm.ygy</code>，导致：
+    <ul>
+      <li><b>Logcat 无法查看 <code>com.xm.ygy.debug</code> 进程日志</b> —— 过滤条件用了错误包名，日志区空白提示 "not running"；</li>
+      <li>启动 / 停止 / 安装等依赖包名的操作同样会命中错误进程；</li>
+      <li>“Configure Target App” 弹窗中 <code>:app (sysDebug)</code> 项显示的包名错误（实际应为 <code>com.xm.ygy.debug</code>）。</li>
+    </ul>
+  </div>
+
+  <h2>二、根因</h2>
+  <div class="card">
+    <p>用户 build 脚本用 AGP 的 <code>initWith</code> 机制创建自定义 buildType：</p>
+<pre><code><span class="kw">create</span>("sysDebug") {
+    <span class="kw">initWith</span>(getByName("debug"))   <span class="dim">// 继承 debug 全部属性，含 applicationIdSuffix = ".debug"</span>
+    signingConfig = signingConfigs.getByName("sys")
+}</code></pre>
+    <p><b>AGP 语义</b>：<code>sysDebug</code> 会继承 <code>debug</code> 的 <code>applicationIdSuffix = ".debug"</code>，
+    故最终 applicationId 为 <code>com.xm.ygy</code> + <code>.debug</code> = <code>com.xm.ygy.debug</code>。</p>
+    <p>而插件 <code>src/project/gradle.rs</code> 的 Gradle 解析器：</p>
+    <ul>
+      <li><code>BuildTypeSpec</code> 只有 <code>name / application_id / application_id_suffix</code> 三个字段，<b>没有父类型概念</b>；</li>
+      <li>解析 <code>buildTypes { ... }</code> 时丢弃了 <code>initWith(...)</code> 信息；</li>
+      <li><code>compute_application_id</code> 只能识别 buildType 自身块内的 <code>applicationIdSuffix</code>，无法继承父类型值。</li>
+    </ul>
+    <p>因此 <code>sysDebug</code> 被当作“无后缀类型”，错误算出 <code>com.xm.ygy</code>。</p>
+  </div>
+
+  <h2>三、修复方案</h2>
+  <p>按组合思想新增两个正交的纯函数 + 一个字段，在 <code>src/project/gradle.rs</code> 中落地：</p>
+  <table>
+    <tr><th>组件</th><th>职责</th><th>实现要点</th></tr>
+    <tr>
+      <td><code>BuildTypeSpec.parent</code>（字段）</td>
+      <td>记录 <code>initWith</code> 的父类型名</td>
+      <td><code>Option&lt;String&gt;</code>，解析 buildTypes 块时填入</td>
+    </tr>
+    <tr>
+      <td><code>extract_init_with_parent(block)</code></td>
+      <td>从 buildType 块内提取父类型名</td>
+      <td>支持 Kotlin DSL <code>initWith(getByName("debug"))</code> / <code>named(...)</code>，及 Groovy <code>initWith(debug)</code>；无字符串字面量时回退取标识符</td>
+    </tr>
+    <tr>
+      <td><code>resolve_build_type_inheritance(&mut [BuildTypeSpec])</code></td>
+      <td>按 AGP 语义展开继承</td>
+      <td>子继承父的 <code>applicationId</code> / <code>applicationIdSuffix</code>；子显式声明覆盖父；支持链式继承（多轮传播）；自引用环与缺失父类型均有保护（最多迭代 <code>len()</code> 轮）</td>
+    </tr>
+  </table>
+  <p>调用时机：<code>parse_build_gradle</code> 中 <code>ensure_default_build_types</code> 之后、<code>build_variants</code> 之前。</p>
+
+  <h2>四、验证</h2>
+  <table>
+    <tr><th>验证项</th><th>结果</th></tr>
+    <tr><td>单元测试（新增 2 个：继承后缀、显式覆盖 + 全量回归）</td><td><span class="tag ok">cargo test 119 全绿</span></td></tr>
+    <tr><td>真实项目端到端：解析用户 <code>D:/CODE/xm/ygy/app/app/build.gradle.kts</code></td><td><span class="tag ok">sysDebug → com.xm.ygy.debug ✓</span></td></tr>
+    <tr><td>Clippy 静态检查</td><td><span class="tag ok">0 警告</span></td></tr>
+    <tr><td>插件构建门禁</td><td><span class="tag ok">openidea-plugin check ok，wasm 已重建</span></td></tr>
+  </table>
+
+  <h2>五、影响范围与注意点</h2>
+  <ul>
+    <li>仅影响 <b>Gradle buildType 解析</b>（<code>src/project/gradle.rs</code>），不涉及 WebView UI 与其他模块；</li>
+    <li>修复后其余依赖 <code>application_id</code> 的功能（Logcat 过滤、启动/停止、APK 安装路径）自动获得正确包名；</li>
+    <li>兼容性：未使用 <code>initWith</code> 的项目行为不变（<code>parent = None</code>，展开函数直接跳过）；</li>
+    <li>扩展建议：后续如需支持 flavor 间的继承、<code>applicationId</code> 在 flavor + buildType 双处的组合语义，可复用同一展开框架。</li>
+  </ul>
+
+  <h2>六、相关链接</h2>
+  <div class="card">
+    GitHub Issue：
+    <a href="https://github.com/lyl21/openidea_android_devtool/issues/2" style="color:var(--accent)">#2 gradle 解析不支持 initWith 继承导致日志/安装按错误包名过滤</a><br />
+    修复提交：<code>11f8f3c</code>（<code>src/project/gradle.rs</code> + <code>tests/project_parse_tests.rs</code>）
+  </div>
+</main>
+</body>
+</html>
