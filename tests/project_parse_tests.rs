@@ -154,6 +154,80 @@ fn parses_kts_multi_dimension_flavors_cartesian_variants_and_suffixes() {
 }
 
 #[test]
+fn build_type_init_with_inherits_application_id_suffix() {
+    // 复现用户场景: create("sysDebug") { initWith(getByName("debug")) }
+    // AGP 语义: sysDebug 继承 debug 的 applicationIdSuffix=".debug"
+    let src = r#"
+        plugins { id("com.android.application") }
+        android {
+            namespace = "com.xm.ygy"
+            defaultConfig { applicationId = "com.xm.ygy" }
+            buildTypes {
+                debug {
+                    applicationIdSuffix = ".debug"
+                }
+                release {
+                    isMinifyEnabled = true
+                }
+                create("sysDebug") {
+                    initWith(getByName("debug"))
+                    signingConfig = signingConfigs.getByName("sys")
+                }
+                create("sysRelease") {
+                    initWith(getByName("release"))
+                    signingConfig = signingConfigs.getByName("sys")
+                }
+            }
+        }
+    "#;
+    let parsed = parse_build_gradle(":app", "app", src).expect("app module");
+
+    let debug = parsed.variants.iter().find(|v| v.name == "debug").expect("debug");
+    assert_eq!(debug.application_id.as_deref(), Some("com.xm.ygy.debug"));
+
+    let sys_debug = parsed
+        .variants
+        .iter()
+        .find(|v| v.name == "sysDebug")
+        .expect("sysDebug variant");
+    assert_eq!(sys_debug.build_type, "sysDebug");
+    // 关键断言: sysDebug 继承 debug 的 applicationIdSuffix
+    assert_eq!(sys_debug.application_id.as_deref(), Some("com.xm.ygy.debug"));
+
+    let sys_release = parsed
+        .variants
+        .iter()
+        .find(|v| v.name == "sysRelease")
+        .expect("sysRelease variant");
+    assert_eq!(sys_release.application_id.as_deref(), Some("com.xm.ygy"));
+}
+
+#[test]
+fn build_type_init_with_explicit_property_overrides_parent() {
+    let src = r#"
+        plugins { id("com.android.application") }
+        android {
+            defaultConfig { applicationId = "com.xm.demo" }
+            buildTypes {
+                debug { applicationIdSuffix = ".debug" }
+                create("enterprise") {
+                    initWith(getByName("debug"))
+                    applicationIdSuffix = ".ent"
+                }
+            }
+        }
+    "#;
+    let parsed = parse_build_gradle(":app", "app", src).expect("app module");
+    let ent = parsed
+        .variants
+        .iter()
+        .find(|v| v.name == "enterprise")
+        .expect("enterprise variant");
+    // 子类型显式声明覆盖父类型继承值
+    assert_eq!(ent.application_id.as_deref(), Some("com.xm.demo.ent"));
+}
+
+#[test]
 fn ignores_android_library_modules() {
     assert!(parse_build_gradle(":core:ui", "core/ui", BUILD_KTS_LIB).is_none());
 }

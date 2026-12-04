@@ -265,6 +265,8 @@ pub fn resolve_settings_modules(
 #[derive(Debug, Clone)]
 struct BuildTypeSpec {
     name: String,
+    // 父类型名（initWith 继承，AGP 语义：子继承父属性，子显式声明覆盖父）
+    parent: Option<String>,
     application_id: Option<String>,
     application_id_suffix: Option<String>,
 }
@@ -317,6 +319,7 @@ pub fn parse_build_gradle(
             for (bt_name, bt_block) in extract_child_blocks(bt_body) {
                 let spec = BuildTypeSpec {
                     name: bt_name,
+                    parent: extract_init_with_parent(bt_block),
                     application_id: extract_top_level_string_prop(bt_block, "applicationId"),
                     application_id_suffix: extract_top_level_string_prop(
                         bt_block,
@@ -344,6 +347,7 @@ pub fn parse_build_gradle(
     }
 
     ensure_default_build_types(&mut build_types);
+    resolve_build_type_inheritance(&mut build_types);
 
     let base_app_id = default_application_id.clone().or_else(|| namespace.clone());
     let variants = build_variants(
@@ -365,6 +369,10 @@ pub fn parse_build_gradle(
 
 fn upsert_build_type(list: &mut Vec<BuildTypeSpec>, incoming: BuildTypeSpec) {
     if let Some(existing) = list.iter_mut().find(|b| b.name == incoming.name) {
+        // 仅更新非 None 字段，避免覆盖合并到的显式声明
+        if incoming.parent.is_some() {
+            existing.parent = incoming.parent;
+        }
         if incoming.application_id.is_some() {
             existing.application_id = incoming.application_id;
         }
@@ -376,12 +384,84 @@ fn upsert_build_type(list: &mut Vec<BuildTypeSpec>, incoming: BuildTypeSpec) {
     }
 }
 
+/// 提取 `initWith(getByName("debug"))` / `initWith(release)` 中的父类型名。
+/// 支持 Kotlin DSL 的 `initWith(getByName(...))`/`initWith(named(...))` 与 Groovy 的 `initWith(父名)`。
+fn extract_init_with_parent(block: &str) -> Option<String> {
+    let bytes = block.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if let Some(next) = skip_string_literal(block, i) {
+            i = next;
+            continue;
+        }
+        if matches_keyword_at(block, i, "initWith") {
+            let after_kw = skip_ws(block, i + "initWith".len());
+            if after_kw < bytes.len()
+                && bytes[after_kw] == b'('
+                && let Some((inner, _)) = extract_paren_group(block, after_kw)
+            {
+                // inner 可能是 `getByName("debug")`、`named("debug")` 或 `debug`
+                for lit in extract_string_literals(inner) {
+                    if !lit.is_empty() {
+                        return Some(lit);
+                    }
+                }
+                // Groovy 形式: initWith(debug) —— 无字符串字面量时取标识符
+                let ident = inner
+                    .trim()
+                    .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .find(|s| !s.is_empty());
+                return ident.map(str::to_owned);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// 按 AGP `initWith` 语义展开继承：子类型继承父类型的 applicationId/applicationIdSuffix，
+/// 子类型显式声明的属性优先。支持链式继承与环保护（最多迭代 list.len() 次）。
+fn resolve_build_type_inheritance(list: &mut [BuildTypeSpec]) {
+    let total = list.len();
+    let mut changed = true;
+    let mut rounds = 0;
+    while changed && rounds < total {
+        changed = false;
+        rounds += 1;
+        for idx in 0..list.len() {
+            let parent_name = list[idx].parent.clone();
+            let Some(parent_name) = parent_name else { continue };
+            if parent_name == list[idx].name {
+                // 自引用环：切断继承，避免死循环
+                list[idx].parent = None;
+                continue;
+            }
+            let Some(parent_idx) = list.iter().position(|b| b.name == parent_name) else {
+                // 父类型不存在（可能被删减），忽略继承
+                continue;
+            };
+            // 父的属性（同轮稍早或上轮已展开），随轮次传播到孙节点
+            let parent = list[parent_idx].clone();
+            let child = &mut list[idx];
+            if child.application_id.is_none() {
+                child.application_id = parent.application_id;
+                changed = true;
+            }
+            if child.application_id_suffix.is_none() {
+                child.application_id_suffix = parent.application_id_suffix;
+                changed = true;
+            }
+        }
+    }
+}
+
 fn ensure_default_build_types(list: &mut Vec<BuildTypeSpec>) {
     if !list.iter().any(|b| b.name == "debug") {
         list.insert(
             0,
             BuildTypeSpec {
                 name: "debug".to_owned(),
+                parent: None,
                 application_id: None,
                 application_id_suffix: None,
             },
@@ -397,6 +477,7 @@ fn ensure_default_build_types(list: &mut Vec<BuildTypeSpec>) {
             insert_pos,
             BuildTypeSpec {
                 name: "release".to_owned(),
+                parent: None,
                 application_id: None,
                 application_id_suffix: None,
             },
